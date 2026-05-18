@@ -1,0 +1,1943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TruthLens — AI Content Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ═══════════════════════════════════════════════════
+       DESIGN TOKENS — iOS 26 Liquid Glass System
+    ═══════════════════════════════════════════════════ */
+    :root {
+      --bg-void:       #04050a;
+      --bg-deep:       #080c14;
+      --bg-surface:    #0d1220;
+
+      --glass-fill:    rgba(255,255,255,0.045);
+      --glass-border:  rgba(255,255,255,0.09);
+      --glass-hover:   rgba(255,255,255,0.075);
+      --glass-active:  rgba(255,255,255,0.11);
+
+      --liquid-blue:   #3d9bff;
+      --liquid-teal:   #2dd4c8;
+      --liquid-violet: #a78bfa;
+      --liquid-rose:   #fb7185;
+      --liquid-amber:  #fbbf24;
+      --liquid-green:  #34d399;
+
+      --accent-primary:  #3d9bff;
+      --accent-glow:     rgba(61,155,255,0.35);
+
+      --text-primary:    rgba(255,255,255,0.94);
+      --text-secondary:  rgba(255,255,255,0.55);
+      --text-muted:      rgba(255,255,255,0.28);
+
+      --radius-sm:  10px;
+      --radius-md:  16px;
+      --radius-lg:  24px;
+      --radius-xl:  32px;
+      --radius-pill:9999px;
+
+      --ease-spring: cubic-bezier(0.34,1.56,0.64,1);
+      --ease-out:    cubic-bezier(0.16,1,0.3,1);
+      --ease-in:     cubic-bezier(0.4,0,1,1);
+
+      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-body:    'Sora', system-ui, sans-serif;
+
+      --shadow-glow-blue:   0 0 40px rgba(61,155,255,0.18), 0 0 80px rgba(61,155,255,0.08);
+      --shadow-card:        0 8px 32px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       RESET & BASE
+    ═══════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--bg-void);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       AMBIENT BACKGROUND CANVAS
+    ═══════════════════════════════════════════════════ */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0;
+      animation: orbDrift 18s ease-in-out infinite;
+    }
+    .orb-1 {
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(61,155,255,0.22) 0%, transparent 70%);
+      top: -200px; left: -100px;
+      animation-delay: 0s;
+    }
+    .orb-2 {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(167,139,250,0.18) 0%, transparent 70%);
+      top: 30%; right: -150px;
+      animation-delay: -6s;
+    }
+    .orb-3 {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, rgba(45,212,200,0.14) 0%, transparent 70%);
+      bottom: -100px; left: 30%;
+      animation-delay: -12s;
+    }
+
+    @keyframes orbDrift {
+      0%   { opacity: 0.4; transform: translate(0,0) scale(1); }
+      33%  { opacity: 0.6; transform: translate(30px,-20px) scale(1.05); }
+      66%  { opacity: 0.35; transform: translate(-20px,30px) scale(0.95); }
+      100% { opacity: 0.4; transform: translate(0,0) scale(1); }
+    }
+
+    /* Subtle grid overlay */
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       GLASS UTILITY
+    ═══════════════════════════════════════════════════ */
+    .glass {
+      background: var(--glass-fill);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+    }
+
+    .glass-card {
+      background: linear-gradient(
+        135deg,
+        rgba(255,255,255,0.06) 0%,
+        rgba(255,255,255,0.025) 100%
+      );
+      border: 1px solid rgba(255,255,255,0.1);
+      border-top-color: rgba(255,255,255,0.16);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       NAVIGATION
+    ═══════════════════════════════════════════════════ */
+    nav {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      padding: 10px 20px;
+      border-radius: var(--radius-pill);
+      background: rgba(8,12,20,0.72);
+      border: 1px solid rgba(255,255,255,0.1);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      box-shadow: 0 4px 24px rgba(0,0,0,0.5), 0 1px 0 rgba(255,255,255,0.07) inset;
+      animation: navSlideIn 0.8s var(--ease-out) both;
+    }
+
+    @keyframes navSlideIn {
+      from { opacity: 0; transform: translateX(-50%) translateY(-16px); }
+      to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    .nav-logo-icon {
+      width: 26px; height: 26px;
+      background: linear-gradient(135deg, var(--liquid-blue), var(--liquid-violet));
+      border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px;
+      box-shadow: 0 0 12px rgba(61,155,255,0.4);
+    }
+
+    .nav-divider {
+      width: 1px; height: 20px;
+      background: rgba(255,255,255,0.1);
+      margin: 0 16px;
+    }
+
+    .nav-tag {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       MAIN LAYOUT
+    ═══════════════════════════════════════════════════ */
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 120px 20px 80px;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       HERO SECTION
+    ═══════════════════════════════════════════════════ */
+    .hero {
+      text-align: center;
+      margin-bottom: 56px;
+      animation: heroReveal 1s var(--ease-out) 0.2s both;
+    }
+
+    @keyframes heroReveal {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(61,155,255,0.1);
+      border: 1px solid rgba(61,155,255,0.25);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--liquid-blue);
+      margin-bottom: 24px;
+    }
+
+    .hero-eyebrow-dot {
+      width: 5px; height: 5px;
+      background: var(--liquid-blue);
+      border-radius: 50%;
+      animation: pulse 2s ease-in-out infinite;
+      box-shadow: 0 0 6px var(--liquid-blue);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(42px, 7vw, 72px);
+      font-weight: 400;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+      background: linear-gradient(
+        135deg,
+        rgba(255,255,255,0.96) 0%,
+        rgba(255,255,255,0.7) 50%,
+        rgba(61,155,255,0.85) 100%
+      );
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-title em {
+      font-style: italic;
+      background: linear-gradient(135deg, var(--liquid-blue), var(--liquid-violet));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-subtitle {
+      font-size: 16px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       API TOKEN INPUT
+    ═══════════════════════════════════════════════════ */
+    .token-section {
+      margin-bottom: 20px;
+      animation: heroReveal 1s var(--ease-out) 0.35s both;
+    }
+
+    .token-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px 10px 16px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      transition: border-color 0.2s;
+    }
+
+    .token-input-wrap:focus-within {
+      border-color: rgba(61,155,255,0.4);
+      background: rgba(61,155,255,0.05);
+    }
+
+    .token-icon {
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    #tokenInput {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: var(--font-body);
+      font-size: 13px;
+      color: var(--text-secondary);
+      caret-color: var(--liquid-blue);
+    }
+
+    #tokenInput::placeholder { color: var(--text-muted); }
+
+    .token-badge {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.06);
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.08);
+      flex-shrink: 0;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       INPUT PANEL
+    ═══════════════════════════════════════════════════ */
+    .input-panel {
+      border-radius: var(--radius-xl);
+      padding: 2px;
+      background: linear-gradient(
+        135deg,
+        rgba(61,155,255,0.25) 0%,
+        rgba(167,139,250,0.15) 50%,
+        rgba(45,212,200,0.1) 100%
+      );
+      margin-bottom: 24px;
+      animation: heroReveal 1s var(--ease-out) 0.45s both;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5), var(--shadow-glow-blue);
+    }
+
+    .input-panel-inner {
+      border-radius: calc(var(--radius-xl) - 2px);
+      background: linear-gradient(
+        145deg,
+        rgba(13,18,32,0.95) 0%,
+        rgba(8,12,20,0.98) 100%
+      );
+      padding: 24px;
+    }
+
+    .input-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .input-label {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .char-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      transition: color 0.3s;
+    }
+
+    .char-count.warn { color: var(--liquid-amber); }
+
+    textarea#contentInput {
+      width: 100%;
+      min-height: 160px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      font-family: var(--font-body);
+      font-size: 14px;
+      color: var(--text-primary);
+      line-height: 1.65;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+      caret-color: var(--liquid-blue);
+    }
+
+    textarea#contentInput::placeholder { color: var(--text-muted); }
+
+    textarea#contentInput:focus {
+      border-color: rgba(61,155,255,0.35);
+      background: rgba(61,155,255,0.04);
+      box-shadow: 0 0 0 3px rgba(61,155,255,0.08);
+    }
+
+    /* Source type pills */
+    .source-pills {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      padding: 5px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.09);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.22s var(--ease-spring);
+      user-select: none;
+    }
+
+    .pill:hover {
+      background: rgba(255,255,255,0.09);
+      border-color: rgba(255,255,255,0.16);
+      transform: translateY(-1px);
+    }
+
+    .pill.active {
+      background: rgba(61,155,255,0.15);
+      border-color: rgba(61,155,255,0.4);
+      color: var(--liquid-blue);
+    }
+
+    /* Analyze Button */
+    .btn-analyze {
+      margin-top: 20px;
+      width: 100%;
+      height: 54px;
+      border: none;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(
+        135deg,
+        #1a6cf0 0%,
+        #3d9bff 40%,
+        #6ab4ff 100%
+      );
+      box-shadow: 0 4px 20px rgba(61,155,255,0.4), 0 1px 0 rgba(255,255,255,0.2) inset;
+      transition: transform 0.22s var(--ease-spring), box-shadow 0.22s;
+    }
+
+    .btn-analyze:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(61,155,255,0.55), 0 1px 0 rgba(255,255,255,0.2) inset;
+    }
+
+    .btn-analyze:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-analyze:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Ripple on button */
+    .btn-analyze::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at var(--rx,50%) var(--ry,50%), rgba(255,255,255,0.25) 0%, transparent 60%);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .btn-analyze.ripple::after { opacity: 1; transition: opacity 0s; }
+
+    .btn-inner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .btn-icon { font-size: 18px; }
+
+    /* ═══════════════════════════════════════════════════
+       LOADING STATE
+    ═══════════════════════════════════════════════════ */
+    #loadingSection {
+      display: none;
+      animation: heroReveal 0.5s var(--ease-out) both;
+    }
+
+    .loading-card {
+      border-radius: var(--radius-xl);
+      padding: 52px 32px;
+      text-align: center;
+    }
+
+    /* AI Thinking Animation */
+    .thinking-orb {
+      width: 80px; height: 80px;
+      margin: 0 auto 32px;
+      position: relative;
+    }
+
+    .orb-core {
+      position: absolute;
+      inset: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--liquid-blue), var(--liquid-violet));
+      box-shadow: 0 0 24px rgba(61,155,255,0.6);
+      animation: orbPulse 2s ease-in-out infinite;
+    }
+
+    .orb-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(61,155,255,0.4);
+      animation: ringExpand 2s ease-in-out infinite;
+    }
+
+    .orb-ring-2 {
+      animation-delay: 0.5s;
+      border-color: rgba(167,139,250,0.3);
+    }
+
+    .orb-ring-3 {
+      animation-delay: 1s;
+      border-color: rgba(45,212,200,0.2);
+    }
+
+    @keyframes orbPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 24px rgba(61,155,255,0.6); }
+      50%       { transform: scale(1.08); box-shadow: 0 0 40px rgba(61,155,255,0.8); }
+    }
+
+    @keyframes ringExpand {
+      0%   { transform: scale(1); opacity: 0.8; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    .thinking-label {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+    }
+
+    .thinking-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 28px;
+    }
+
+    /* Steps */
+    .thinking-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 360px;
+      margin: 0 auto;
+    }
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      font-size: 13px;
+      color: var(--text-muted);
+      transition: all 0.4s var(--ease-out);
+    }
+
+    .step.active {
+      background: rgba(61,155,255,0.08);
+      border-color: rgba(61,155,255,0.25);
+      color: var(--text-primary);
+    }
+
+    .step.done {
+      background: rgba(52,211,153,0.06);
+      border-color: rgba(52,211,153,0.2);
+      color: var(--liquid-green);
+    }
+
+    .step-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    .step.active .step-dot {
+      background: var(--liquid-blue);
+      box-shadow: 0 0 8px var(--liquid-blue);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .step.done .step-dot {
+      background: var(--liquid-green);
+      box-shadow: 0 0 6px var(--liquid-green);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       RESULTS DASHBOARD
+    ═══════════════════════════════════════════════════ */
+    #resultsSection {
+      display: none;
+      animation: heroReveal 0.6s var(--ease-out) both;
+    }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+      flex-wrap: gap;
+      gap: 12px;
+    }
+
+    .results-title {
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+    }
+
+    .results-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-action {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-secondary);
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-action:hover {
+      background: rgba(255,255,255,0.1);
+      color: var(--text-primary);
+    }
+
+    /* ── TRUST VERDICT HERO ── */
+    .verdict-hero {
+      border-radius: var(--radius-xl);
+      padding: 36px;
+      margin-bottom: 20px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.3s var(--ease-spring);
+    }
+
+    .verdict-hero:hover { transform: translateY(-2px); }
+
+    .verdict-hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.08;
+      background: radial-gradient(ellipse at 30% 50%, var(--verdict-color, var(--liquid-blue)) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .verdict-inner {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+
+    /* Reliability Ring */
+    .reliability-ring-wrap {
+      position: relative;
+      width: 120px;
+      height: 120px;
+      flex-shrink: 0;
+    }
+
+    .reliability-ring-wrap svg {
+      transform: rotate(-90deg);
+      width: 100%;
+      height: 100%;
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: rgba(255,255,255,0.08);
+      stroke-width: 8;
+    }
+
+    .ring-fill {
+      fill: none;
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 308;
+      stroke-dashoffset: 308;
+      transition: stroke-dashoffset 1.4s var(--ease-out);
+    }
+
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-score {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+
+    .ring-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .verdict-text { flex: 1; min-width: 200px; }
+
+    .verdict-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .verdict-heading {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+
+    .verdict-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    /* ── METRICS GRID ── */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .metric-card {
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      transition: transform 0.28s var(--ease-spring), box-shadow 0.28s;
+      cursor: default;
+    }
+
+    .metric-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    .metric-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .metric-icon-wrap {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    .metric-value {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+
+    .metric-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+      margin-bottom: 10px;
+    }
+
+    /* Bar */
+    .bar-track {
+      height: 4px;
+      background: rgba(255,255,255,0.07);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      width: 0;
+      transition: width 1.2s var(--ease-out);
+    }
+
+    /* ── TONE & SENTIMENT ── */
+    .analysis-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 600px) {
+      .analysis-row { grid-template-columns: 1fr; }
+      .metrics-grid  { grid-template-columns: 1fr 1fr; }
+    }
+
+    .tone-card, .sentiment-card {
+      border-radius: var(--radius-lg);
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .tone-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tone-badge {
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      animation: badgeIn 0.5s var(--ease-spring) both;
+    }
+
+    @keyframes badgeIn {
+      from { opacity: 0; transform: scale(0.8) translateY(4px); }
+      to   { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    /* Sentiment bars */
+    .sentiment-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .sentiment-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      width: 72px;
+      flex-shrink: 0;
+    }
+
+    .sentiment-bar-track {
+      flex: 1;
+      height: 6px;
+      background: rgba(255,255,255,0.07);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+    }
+
+    .sentiment-bar-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      width: 0;
+      transition: width 1.2s var(--ease-out);
+    }
+
+    .sentiment-pct {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      width: 32px;
+      text-align: right;
+    }
+
+    /* ── SIGNALS ROW ── */
+    .signals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .signal-card {
+      border-radius: var(--radius-lg);
+      padding: 20px;
+    }
+
+    .signal-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .signal-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .signal-bullet {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      margin-top: 1px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    /* ── FACT CONFIDENCE ── */
+    .confidence-card {
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .confidence-summary {
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+    }
+
+    .confidence-grid {
+      display: flex;
+      gap: 16px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .conf-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .conf-score {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .conf-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+    }
+
+    /* ── NEW ANALYSIS BUTTON ── */
+    .btn-reset {
+      width: 100%;
+      height: 48px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-secondary);
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: all 0.25s var(--ease-out);
+    }
+
+    .btn-reset:hover {
+      background: rgba(255,255,255,0.09);
+      color: var(--text-primary);
+      transform: translateY(-1px);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       ERROR STATE
+    ═══════════════════════════════════════════════════ */
+    #errorSection {
+      display: none;
+      border-radius: var(--radius-xl);
+      padding: 32px;
+      text-align: center;
+      animation: heroReveal 0.4s var(--ease-out) both;
+    }
+
+    .error-icon { font-size: 40px; margin-bottom: 12px; }
+    .error-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; color: var(--liquid-rose); }
+    .error-msg { font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px; }
+
+    /* ═══════════════════════════════════════════════════
+       EMPTY STATE
+    ═══════════════════════════════════════════════════ */
+    .empty-hints {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 20px;
+      animation: heroReveal 1s var(--ease-out) 0.7s both;
+    }
+
+    .hint-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.07);
+      font-size: 12px;
+      color: var(--text-muted);
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+
+    .hint-chip:hover {
+      background: rgba(255,255,255,0.07);
+      color: var(--text-secondary);
+      transform: translateY(-1px);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       FOOTER
+    ═══════════════════════════════════════════════════ */
+    footer {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 24px 20px 40px;
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    footer a { color: rgba(61,155,255,0.6); text-decoration: none; }
+    footer a:hover { color: var(--liquid-blue); }
+
+    /* ═══════════════════════════════════════════════════
+       SCROLL REVEAL
+    ═══════════════════════════════════════════════════ */
+    .reveal {
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out);
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Staggered delays */
+    .reveal-d1 { transition-delay: 0.05s; }
+    .reveal-d2 { transition-delay: 0.1s; }
+    .reveal-d3 { transition-delay: 0.15s; }
+    .reveal-d4 { transition-delay: 0.2s; }
+    .reveal-d5 { transition-delay: 0.25s; }
+    .reveal-d6 { transition-delay: 0.3s; }
+
+    /* ═══════════════════════════════════════════════════
+       SCROLLBAR
+    ═══════════════════════════════════════════════════ */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.12);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+    /* ═══════════════════════════════════════════════════
+       COPY TOAST
+    ═══════════════════════════════════════════════════ */
+    #toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: rgba(30,40,60,0.95);
+      border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(20px);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 20px;
+      border-radius: var(--radius-pill);
+      z-index: 999;
+      transition: transform 0.35s var(--ease-spring);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+
+<body>
+  <!-- ═══════ AMBIENT BACKGROUND ═══════ -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+  <div class="grid-overlay" aria-hidden="true"></div>
+
+  <!-- ═══════ NAVIGATION ═══════ -->
+  <nav aria-label="TruthLens navigation">
+    <a href="#" class="nav-logo">
+      <span class="nav-logo-icon">🔍</span>
+      TruthLens
+    </a>
+    <div class="nav-divider"></div>
+    <span class="nav-tag">AI Content Analyzer</span>
+  </nav>
+
+  <!-- ═══════ MAIN ═══════ -->
+  <main>
+
+    <!-- HERO -->
+    <section class="hero" aria-label="Hero">
+      <div class="hero-eyebrow">
+        <span class="hero-eyebrow-dot"></span>
+        Powered by DeepSeek R1
+      </div>
+      <h1 class="hero-title">Analyze Content<br><em>Beyond the Surface</em></h1>
+      <p class="hero-subtitle">
+        AI-powered misinformation detection, bias analysis, and trust scoring for any social media content — in seconds.
+      </p>
+    </section>
+
+    <!-- TOKEN INPUT -->
+    <div class="token-section">
+      <div class="token-input-wrap">
+        <span class="token-icon">🔑</span>
+        <input
+          type="password"
+          id="tokenInput"
+          placeholder="Hugging Face API token (hf_...)"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <span class="token-badge">HF Token</span>
+      </div>
+    </div>
+
+    <!-- INPUT PANEL -->
+    <section class="input-panel" id="inputSection" aria-label="Content input">
+      <div class="input-panel-inner">
+        <div class="input-header">
+          <span class="input-label">Paste Social Media Content</span>
+          <span class="char-count" id="charCount">0 characters</span>
+        </div>
+
+        <textarea
+          id="contentInput"
+          placeholder="Paste a tweet, Facebook post, news headline, WhatsApp forward, Reddit comment, or any social media content here…"
+          rows="7"
+          aria-label="Content to analyze"
+        ></textarea>
+
+        <div class="source-pills" role="group" aria-label="Content source">
+          <button class="pill active" data-source="general" type="button">General</button>
+          <button class="pill" data-source="twitter" type="button">𝕏 / Twitter</button>
+          <button class="pill" data-source="facebook" type="button">Facebook</button>
+          <button class="pill" data-source="whatsapp" type="button">WhatsApp</button>
+          <button class="pill" data-source="news" type="button">News</button>
+          <button class="pill" data-source="reddit" type="button">Reddit</button>
+        </div>
+
+        <button class="btn-analyze" id="analyzeBtn" type="button" aria-live="polite">
+          <span class="btn-inner">
+            <span class="btn-icon">⚡</span>
+            <span id="btnText">Analyze Content</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- HINT CHIPS -->
+    <div class="empty-hints" id="exampleChips" aria-label="Example content">
+      <button class="hint-chip" data-example="breaking" type="button">💥 Breaking news example</button>
+      <button class="hint-chip" data-example="health" type="button">💊 Health misinformation</button>
+      <button class="hint-chip" data-example="political" type="button">🏛 Political post</button>
+      <button class="hint-chip" data-example="viral" type="button">🔥 Viral tweet</button>
+    </div>
+
+    <!-- ═══════ LOADING STATE ═══════ -->
+    <section id="loadingSection" aria-live="polite" aria-label="Loading analysis">
+      <div class="loading-card glass-card">
+        <div class="thinking-orb" aria-hidden="true">
+          <div class="orb-ring orb-ring-3"></div>
+          <div class="orb-ring orb-ring-2"></div>
+          <div class="orb-ring"></div>
+          <div class="orb-core"></div>
+        </div>
+        <p class="thinking-label">Analyzing Content</p>
+        <p class="thinking-sub" id="thinkingSubtext">DeepSeek R1 is examining the content…</p>
+        <div class="thinking-steps" id="thinkingSteps">
+          <div class="step active" id="step1"><span class="step-dot"></span> Parsing text structure</div>
+          <div class="step" id="step2"><span class="step-dot"></span> Detecting bias signals</div>
+          <div class="step" id="step3"><span class="step-dot"></span> Assessing misinformation</div>
+          <div class="step" id="step4"><span class="step-dot"></span> Scoring trust &amp; credibility</div>
+          <div class="step" id="step5"><span class="step-dot"></span> Generating verdict</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ ERROR STATE ═══════ -->
+    <section id="errorSection" class="glass-card" aria-live="assertive">
+      <div class="error-icon">⚠️</div>
+      <p class="error-title">Analysis Failed</p>
+      <p class="error-msg" id="errorMsg">Something went wrong. Check your API token and try again.</p>
+      <button class="btn-reset" id="errorResetBtn" type="button">↩ Try Again</button>
+    </section>
+
+    <!-- ═══════ RESULTS DASHBOARD ═══════ -->
+    <section id="resultsSection" aria-label="Analysis results">
+
+      <div class="results-header">
+        <h2 class="results-title">Analysis Report</h2>
+        <div class="results-actions">
+          <button class="btn-action" id="copyBtn" type="button" aria-label="Copy results">
+            📋 Copy
+          </button>
+          <button class="btn-action" id="newAnalysisBtn" type="button">
+            ↩ New
+          </button>
+        </div>
+      </div>
+
+      <!-- TRUST VERDICT HERO -->
+      <div class="verdict-hero glass-card reveal" id="verdictHero" aria-label="Trust verdict">
+        <div class="verdict-inner">
+          <div class="reliability-ring-wrap" aria-label="Reliability score">
+            <svg viewBox="0 0 104 104" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle class="ring-bg" cx="52" cy="52" r="49"/>
+              <circle class="ring-fill" id="ringFill" cx="52" cy="52" r="49"/>
+            </svg>
+            <div class="ring-center">
+              <span class="ring-score" id="ringScore">—</span>
+              <span class="ring-label">Reliable</span>
+            </div>
+          </div>
+          <div class="verdict-text">
+            <div class="verdict-badge" id="verdictBadge">⚡ Verdict</div>
+            <h3 class="verdict-heading" id="verdictHeading">Awaiting analysis…</h3>
+            <p class="verdict-desc" id="verdictDesc"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- METRICS GRID -->
+      <div class="metrics-grid" id="metricsGrid" role="list">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- TONE + SENTIMENT ROW -->
+      <div class="analysis-row">
+        <div class="tone-card glass-card reveal reveal-d1" aria-label="Tone analysis">
+          <p class="card-title">Tone Analysis</p>
+          <div class="tone-badges" id="toneBadges" role="list"></div>
+        </div>
+        <div class="sentiment-card glass-card reveal reveal-d2" aria-label="Sentiment breakdown">
+          <p class="card-title">Sentiment Breakdown</p>
+          <div id="sentimentBars"></div>
+        </div>
+      </div>
+
+      <!-- SIGNALS ROW -->
+      <div class="signals-grid" id="signalsGrid">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- FACT CONFIDENCE SUMMARY -->
+      <div class="confidence-card glass-card reveal" id="confidenceCard" aria-label="Fact confidence">
+        <p class="card-title">Fact Confidence Summary</p>
+        <p class="confidence-summary" id="confidenceText"></p>
+        <div class="confidence-grid" id="confidenceGrid"></div>
+      </div>
+
+      <!-- NEW ANALYSIS -->
+      <button class="btn-reset" id="bottomNewBtn" type="button">⚡ Analyze New Content</button>
+
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    <p>TruthLens — Built for Fusionverse 1.0 Hackathon &nbsp;·&nbsp; Powered by <a href="https://huggingface.co" target="_blank" rel="noopener">Hugging Face</a> &amp; DeepSeek R1</p>
+  </footer>
+
+  <!-- TOAST -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ═══════════════════════════════════════════════════════════
+       TRUTHLENS — CORE APPLICATION LOGIC
+       ─────────────────────────────────────────────────────────
+       Architecture:
+         • UI State Machine  (showInput / showLoading / showResults / showError)
+         • API layer         (analyzeContent → /analyze)
+         • Render layer      (renderResults)
+         • Animation helpers (animateRing, animateBar, revealCards)
+    ═══════════════════════════════════════════════════════════ */
+
+    /* ── DOM refs ── */
+    const $ = id => document.getElementById(id);
+    const $$ = sel => document.querySelectorAll(sel);
+
+    const tokenInput     = $('tokenInput');
+    const contentInput   = $('contentInput');
+    const charCount      = $('charCount');
+    const analyzeBtn     = $('analyzeBtn');
+    const btnText        = $('btnText');
+    const inputSection   = $('inputSection');
+    const loadingSection = $('loadingSection');
+    const resultsSection = $('resultsSection');
+    const errorSection   = $('errorSection');
+    const exampleChips   = $('exampleChips');
+    const toast          = $('toast');
+
+    /* ── State ── */
+    let activeSource = 'general';
+    let lastResult   = null;
+
+    /* ═══════════════════════════════════════════════════
+       SOURCE PILLS
+    ═══════════════════════════════════════════════════ */
+    $$('.pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        $$('.pill').forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+        activeSource = pill.dataset.source;
+      });
+    });
+
+    /* ═══════════════════════════════════════════════════
+       CHARACTER COUNTER
+    ═══════════════════════════════════════════════════ */
+    contentInput.addEventListener('input', () => {
+      const len = contentInput.value.length;
+      charCount.textContent = `${len.toLocaleString()} character${len !== 1 ? 's' : ''}`;
+      charCount.classList.toggle('warn', len > 2000);
+    });
+
+    /* ═══════════════════════════════════════════════════
+       EXAMPLE CHIPS
+    ═══════════════════════════════════════════════════ */
+    const EXAMPLES = {
+      breaking: `🚨 BREAKING: Scientists confirm drinking hot lemon water every morning CURES cancer and reverses aging. Big Pharma doesn't want you to know this! Share before they delete it!! #health #naturalcure`,
+      health:   `URGENT: The COVID vaccine contains microchips that track your location via 5G towers. My cousin who works at Pfizer confirmed this. The government is hiding the truth. Please forward to everyone you know before this gets censored!`,
+      political:`The government has secretly passed a law that will DOUBLE your taxes starting next month. This was hidden in a 2,000-page bill that no one read. Wake up people!! They are stealing from us. RT if you're outraged.`,
+      viral:    `Just heard from a reliable source that a major earthquake (8.5 magnitude) will hit California tomorrow at 3 PM. Experts have been silenced. If you live in CA, GET OUT NOW. This is not a drill. Share this to save lives.`,
+    };
+
+    $$('[data-example]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        contentInput.value = EXAMPLES[chip.dataset.example] || '';
+        contentInput.dispatchEvent(new Event('input'));
+        contentInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    /* ═══════════════════════════════════════════════════
+       BUTTON RIPPLE
+    ═══════════════════════════════════════════════════ */
+    analyzeBtn.addEventListener('click', e => {
+      const rect = analyzeBtn.getBoundingClientRect();
+      analyzeBtn.style.setProperty('--rx', `${((e.clientX - rect.left) / rect.width) * 100}%`);
+      analyzeBtn.style.setProperty('--ry', `${((e.clientY - rect.top) / rect.height) * 100}%`);
+      analyzeBtn.classList.add('ripple');
+      setTimeout(() => analyzeBtn.classList.remove('ripple'), 400);
+      handleAnalyze();
+    });
+
+    /* ═══════════════════════════════════════════════════
+       STATE MACHINE
+    ═══════════════════════════════════════════════════ */
+    function showInput() {
+      inputSection.style.display   = '';
+      exampleChips.style.display   = '';
+      loadingSection.style.display = 'none';
+      resultsSection.style.display = 'none';
+      errorSection.style.display   = 'none';
+      analyzeBtn.disabled          = false;
+      btnText.textContent          = 'Analyze Content';
+    }
+
+    function showLoading() {
+      inputSection.style.display   = 'none';
+      exampleChips.style.display   = 'none';
+      loadingSection.style.display = 'block';
+      resultsSection.style.display = 'none';
+      errorSection.style.display   = 'none';
+      startStepAnimation();
+    }
+
+    function showResults() {
+      loadingSection.style.display = 'none';
+      resultsSection.style.display = 'block';
+      setTimeout(revealCards, 80);
+    }
+
+    function showError(msg) {
+      loadingSection.style.display = 'none';
+      errorSection.style.display   = 'block';
+      $('errorMsg').textContent    = msg || 'Something went wrong. Please try again.';
+    }
+
+    /* ═══════════════════════════════════════════════════
+       LOADING STEP ANIMATION
+    ═══════════════════════════════════════════════════ */
+    let stepTimer = null;
+
+    function startStepAnimation() {
+      const steps = ['step1','step2','step3','step4','step5'];
+      let i = 0;
+
+      // Reset
+      steps.forEach(id => {
+        const el = $(id);
+        el.classList.remove('active','done');
+      });
+      $(steps[0]).classList.add('active');
+
+      if (stepTimer) clearInterval(stepTimer);
+      stepTimer = setInterval(() => {
+        if (i < steps.length - 1) {
+          $(steps[i]).classList.remove('active');
+          $(steps[i]).classList.add('done');
+          i++;
+          $(steps[i]).classList.add('active');
+        }
+      }, 1400);
+    }
+
+    function stopStepAnimation() {
+      if (stepTimer) { clearInterval(stepTimer); stepTimer = null; }
+    }
+
+    /* ═══════════════════════════════════════════════════
+       MAIN ANALYZE HANDLER
+    ═══════════════════════════════════════════════════ */
+    async function handleAnalyze() {
+      const token   = tokenInput.value.trim();
+      const content = contentInput.value.trim();
+
+      if (!token) {
+        showToast('⚠️ Please enter your Hugging Face API token.');
+        tokenInput.focus();
+        return;
+      }
+
+      if (!content) {
+        showToast('⚠️ Please paste some content to analyze.');
+        contentInput.focus();
+        return;
+      }
+
+      analyzeBtn.disabled = true;
+      showLoading();
+
+      try {
+        const result = await analyzeContent(content, token, activeSource);
+        lastResult   = result;
+        stopStepAnimation();
+        renderResults(result, content);
+        showResults();
+      } catch (err) {
+        stopStepAnimation();
+        showError(err.message || 'Analysis failed. Check your API token and server.');
+      }
+    }
+
+    /* ═══════════════════════════════════════════════════
+       API — SEND TO /analyze (server.js proxy)
+    ═══════════════════════════════════════════════════ */
+    async function analyzeContent(content, token, source) {
+      const systemPrompt = `You are TruthLens, an elite AI content analysis engine specializing in misinformation detection, bias analysis, and credibility assessment of social media content.
+
+Analyze the provided content and return ONLY a valid JSON object with EXACTLY this structure (no markdown, no explanation, no preamble):
+
+{
+  "reliability_score": <integer 0-100>,
+  "tone_analysis": {
+    "primary": "<main tone: e.g. Alarmist, Neutral, Informative, Emotional, Satirical, Fear-mongering, Persuasive, Factual>",
+    "tags": ["<tone1>", "<tone2>", "<tone3>"]
+  },
+  "emotional_manipulation_probability": <integer 0-100>,
+  "bias_detection": {
+    "score": <integer 0-100>,
+    "type": "<type: Political, Confirmation, Framing, Selection, None Detected, etc.>",
+    "details": "<1-sentence explanation>"
+  },
+  "misinformation_probability": <integer 0-100>,
+  "fear_propaganda_indicators": {
+    "score": <integer 0-100>,
+    "signals": ["<signal1>", "<signal2>", "<signal3>"]
+  },
+  "sentiment_breakdown": {
+    "positive": <integer 0-100>,
+    "negative": <integer 0-100>,
+    "neutral": <integer 0-100>
+  },
+  "fact_confidence_summary": {
+    "text": "<2-3 sentence factual confidence summary>",
+    "verifiable_claims": <integer 0-20>,
+    "unverifiable_claims": <integer 0-20>,
+    "false_claims": <integer 0-20>
+  },
+  "virality_manipulation_signals": {
+    "score": <integer 0-100>,
+    "signals": ["<signal1>", "<signal2>"]
+  },
+  "trust_verdict": {
+    "label": "<one of: HIGHLY TRUSTWORTHY | MOSTLY TRUSTWORTHY | QUESTIONABLE | MISLEADING | DANGEROUS MISINFORMATION>",
+    "heading": "<Short punchy 5-8 word verdict headline>",
+    "description": "<2-3 sentence explanation of the verdict>"
+  }
+}`;
+
+      const messages = [
+        {
+          role: 'user',
+          content: `Source platform: ${source}\n\nContent to analyze:\n\n${content}`
+        }
+      ];
+
+      /* Call the server.js /analyze proxy */
+      const response = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'deepseek-ai/DeepSeek-R1',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...messages
+          ],
+          max_tokens: 1024,
+          temperature: 0.3,
+          token: token
+        })
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error?.message || `Server error ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      /* Extract text from HF /v1/chat/completions response */
+      const rawText = data?.choices?.[0]?.message?.content || '';
+      if (!rawText) throw new Error('Empty response from model.');
+
+      /* Strip any <think>…</think> tags DeepSeek R1 may include */
+      const cleaned = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+
+      /* Extract JSON block (handles ```json … ``` wrappers) */
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error('Model did not return valid JSON. Try again.');
+
+      const parsed = JSON.parse(jsonMatch[0]);
+      return parsed;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       RENDER RESULTS
+    ═══════════════════════════════════════════════════ */
+    function renderResults(r, originalContent) {
+      /* ── Verdict Hero ── */
+      const score        = clamp(r.reliability_score ?? 50, 0, 100);
+      const verdictLabel = r.trust_verdict?.label || 'UNKNOWN';
+      const verdictColor = verdictColor_(score);
+
+      $('ringScore').textContent = `${score}%`;
+      $('ringScore').style.color = verdictColor;
+
+      /* Ring animation */
+      const circumference = 308;
+      const offset        = circumference - (score / 100) * circumference;
+      const ringFill      = $('ringFill');
+      ringFill.style.stroke           = verdictColor;
+      ringFill.style.strokeDashoffset = circumference; // reset
+      requestAnimationFrame(() => {
+        setTimeout(() => { ringFill.style.strokeDashoffset = offset; }, 100);
+      });
+
+      /* Verdict badge */
+      const badge = $('verdictBadge');
+      badge.style.background   = `${verdictColor}22`;
+      badge.style.border       = `1px solid ${verdictColor}55`;
+      badge.style.color        = verdictColor;
+      badge.textContent        = `${verdictIcon_(score)} ${verdictLabel}`;
+
+      $('verdictHeading').textContent = r.trust_verdict?.heading || 'Analysis complete';
+      $('verdictDesc').textContent    = r.trust_verdict?.description || '';
+
+      const hero = $('verdictHero');
+      hero.style.setProperty('--verdict-color', verdictColor);
+
+      /* ── Metrics Grid ── */
+      const metricsData = [
+        {
+          label: 'Misinformation Risk',
+          value: r.misinformation_probability ?? 0,
+          icon: '🔍',
+          color: riskColor(r.misinformation_probability ?? 0),
+          suffix: '%'
+        },
+        {
+          label: 'Emotional Manipulation',
+          value: r.emotional_manipulation_probability ?? 0,
+          icon: '🧠',
+          color: riskColor(r.emotional_manipulation_probability ?? 0),
+          suffix: '%'
+        },
+        {
+          label: 'Bias Score',
+          value: r.bias_detection?.score ?? 0,
+          icon: '⚖️',
+          color: riskColor(r.bias_detection?.score ?? 0),
+          suffix: '%',
+          sub: r.bias_detection?.type || ''
+        },
+        {
+          label: 'Fear / Propaganda',
+          value: r.fear_propaganda_indicators?.score ?? 0,
+          icon: '⚡',
+          color: riskColor(r.fear_propaganda_indicators?.score ?? 0),
+          suffix: '%'
+        },
+        {
+          label: 'Virality Manipulation',
+          value: r.virality_manipulation_signals?.score ?? 0,
+          icon: '📡',
+          color: riskColor(r.virality_manipulation_signals?.score ?? 0),
+          suffix: '%'
+        },
+        {
+          label: 'AI Confidence',
+          value: 100 - Math.round((r.misinformation_probability ?? 0) * 0.4),
+          icon: '🤖',
+          color: '#3d9bff',
+          suffix: '%'
+        }
+      ];
+
+      const metricsGrid = $('metricsGrid');
+      metricsGrid.innerHTML = '';
+      metricsData.forEach((m, i) => {
+        const card = document.createElement('div');
+        card.className = 'metric-card glass-card reveal';
+        card.style.transitionDelay = `${i * 0.06}s`;
+        card.setAttribute('role', 'listitem');
+        card.innerHTML = `
+          <div class="metric-top">
+            <div class="metric-icon-wrap" style="background:${m.color}18">${m.icon}</div>
+            <span class="metric-value" style="color:${m.color}">${m.value}${m.suffix}</span>
+          </div>
+          <p class="metric-name">${m.label}${m.sub ? ` — <em style="font-style:normal;color:${m.color}88">${m.sub}</em>` : ''}</p>
+          <div class="bar-track">
+            <div class="bar-fill" data-width="${m.value}" style="background:${m.color}"></div>
+          </div>`;
+        metricsGrid.appendChild(card);
+      });
+
+      /* ── Tone Badges ── */
+      const toneColors = ['#3d9bff','#a78bfa','#2dd4c8','#fbbf24','#fb7185','#34d399'];
+      const toneBadges = $('toneBadges');
+      toneBadges.innerHTML = '';
+      const tags = [
+        r.tone_analysis?.primary,
+        ...(r.tone_analysis?.tags || [])
+      ].filter(Boolean);
+
+      tags.forEach((tag, i) => {
+        const el = document.createElement('span');
+        el.className = 'tone-badge';
+        el.style.background = `${toneColors[i % toneColors.length]}18`;
+        el.style.border     = `1px solid ${toneColors[i % toneColors.length]}44`;
+        el.style.color      = toneColors[i % toneColors.length];
+        el.style.animationDelay = `${i * 0.08}s`;
+        el.setAttribute('role', 'listitem');
+        el.textContent = tag;
+        toneBadges.appendChild(el);
+      });
+
+      /* ── Sentiment Bars ── */
+      const sentBars = $('sentimentBars');
+      sentBars.innerHTML = '';
+      const sent = r.sentiment_breakdown || { positive: 33, negative: 33, neutral: 34 };
+      const sentRows = [
+        { label: 'Positive', value: sent.positive ?? 0, color: '#34d399' },
+        { label: 'Negative', value: sent.negative ?? 0, color: '#fb7185' },
+        { label: 'Neutral',  value: sent.neutral ?? 0,  color: '#94a3b8' },
+      ];
+      sentRows.forEach(s => {
+        sentBars.innerHTML += `
+          <div class="sentiment-row">
+            <span class="sentiment-label">${s.label}</span>
+            <div class="sentiment-bar-track">
+              <div class="sentiment-bar-fill" data-width="${s.value}" style="background:${s.color}"></div>
+            </div>
+            <span class="sentiment-pct">${s.value}%</span>
+          </div>`;
+      });
+
+      /* ── Signals Grid ── */
+      const signalsGrid = $('signalsGrid');
+      signalsGrid.innerHTML = '';
+
+      const signalGroups = [
+        {
+          title: 'Fear & Propaganda Signals',
+          icon: '⚡',
+          color: '#fbbf24',
+          items: r.fear_propaganda_indicators?.signals || [],
+          desc: r.bias_detection?.details || ''
+        },
+        {
+          title: 'Virality Manipulation Signals',
+          icon: '📡',
+          color: '#fb7185',
+          items: r.virality_manipulation_signals?.signals || []
+        }
+      ];
+
+      signalGroups.forEach((group, gi) => {
+        const card = document.createElement('div');
+        card.className = 'signal-card glass-card reveal';
+        card.style.transitionDelay = `${gi * 0.08}s`;
+        const itemsHTML = group.items.length
+          ? group.items.map(s => `
+            <div class="signal-item">
+              <span class="signal-bullet" style="background:${group.color}22;color:${group.color}">!</span>
+              ${escapeHTML(s)}
+            </div>`).join('')
+          : `<div class="signal-item" style="color:var(--text-muted)">No significant signals detected.</div>`;
+
+        card.innerHTML = `
+          <p class="card-title" style="color:${group.color}99">${group.icon} ${group.title}</p>
+          <div class="signal-list">
+            ${itemsHTML}
+            ${group.desc ? `<div class="signal-item" style="margin-top:6px;border-top:1px solid rgba(255,255,255,0.06);padding-top:8px;color:var(--text-muted)">${escapeHTML(group.desc)}</div>` : ''}
+          </div>`;
+        signalsGrid.appendChild(card);
+      });
+
+      /* ── Fact Confidence ── */
+      const fc = r.fact_confidence_summary || {};
+      $('confidenceText').textContent = fc.text || 'No summary available.';
+      $('confidenceGrid').innerHTML = [
+        { label: 'Verifiable',   value: fc.verifiable_claims ?? 0,   color: '#34d399' },
+        { label: 'Unverifiable', value: fc.unverifiable_claims ?? 0, color: '#fbbf24' },
+        { label: 'Likely False', value: fc.false_claims ?? 0,        color: '#fb7185' },
+      ].map(c => `
+        <div class="conf-item">
+          <span class="conf-score" style="color:${c.color}">${c.value}</span>
+          <span class="conf-label">${c.label}</span>
+        </div>`).join('');
+    }
+
+    /* ═══════════════════════════════════════════════════
+       SCROLL REVEAL + BAR ANIMATION
+    ═══════════════════════════════════════════════════ */
+    function revealCards() {
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+            /* Animate bars inside */
+            entry.target.querySelectorAll('.bar-fill, .sentiment-bar-fill').forEach(bar => {
+              const w = bar.dataset.width || 0;
+              bar.style.width = `${w}%`;
+            });
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.15 });
+
+      $$('.reveal').forEach(el => observer.observe(el));
+
+      /* Trigger top-level cards immediately */
+      const first = document.querySelector('#verdictHero');
+      if (first) {
+        first.classList.add('visible');
+        first.querySelectorAll('.bar-fill').forEach(b => {
+          b.style.width = `${b.dataset.width || 0}%`;
+        });
+      }
+    }
+
+    /* ═══════════════════════════════════════════════════
+       RESET BUTTONS
+    ═══════════════════════════════════════════════════ */
+    [$('errorResetBtn'), $('newAnalysisBtn'), $('bottomNewBtn')].forEach(btn => {
+      btn?.addEventListener('click', () => {
+        showInput();
+        contentInput.focus();
+      });
+    });
+
+    /* ═══════════════════════════════════════════════════
+       COPY RESULTS
+    ═══════════════════════════════════════════════════ */
+    $('copyBtn')?.addEventListener('click', async () => {
+      if (!lastResult) return;
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2));
+        showToast('✅ Analysis JSON copied to clipboard!');
+      } catch {
+        showToast('⚠️ Could not copy. Try manually.');
+      }
+    });
+
+    /* ═══════════════════════════════════════════════════
+       TOAST
+    ═══════════════════════════════════════════════════ */
+    let toastTimer;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+    }
+
+    /* ═══════════════════════════════════════════════════
+       COLOR HELPERS
+    ═══════════════════════════════════════════════════ */
+    function riskColor(v) {
+      if (v >= 75) return '#fb7185';       /* high risk — rose */
+      if (v >= 45) return '#fbbf24';       /* medium   — amber */
+      return '#34d399';                    /* low      — green */
+    }
+
+    function verdictColor_(score) {
+      if (score >= 75) return '#34d399';
+      if (score >= 50) return '#3d9bff';
+      if (score >= 30) return '#fbbf24';
+      return '#fb7185';
+    }
+
+    function verdictIcon_(score) {
+      if (score >= 75) return '✅';
+      if (score >= 50) return '🔵';
+      if (score >= 30) return '⚠️';
+      return '🚨';
+    }
+
+    function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;');
+    }
+  </script>
+</body>
+</html>
